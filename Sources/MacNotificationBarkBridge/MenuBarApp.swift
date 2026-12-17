@@ -233,6 +233,7 @@ final class MenuBarAppDelegate: NSObject, NSApplicationDelegate {
             // Preserve successful sends even if a later scan or request throws.
             if self.configuration == service.configuration {
                 self.service?.passwordPromptTracker = service.passwordPromptTracker
+                self.service?.lastSnapshotError = service.lastSnapshotError
             }
             isCycleRunning = false
         }

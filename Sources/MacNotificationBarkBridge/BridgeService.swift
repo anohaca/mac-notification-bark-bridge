@@ -20,6 +20,7 @@ struct BridgeService: Sendable {
     let logger: any BridgeLogging
     var deduper: Deduper
     private var lastScanSummary: ScanSummary?
+    var lastSnapshotError: String?
     private let passwordPromptProvider: (any PasswordPromptProviding)?
     var passwordPromptTracker = PasswordPromptTracker()
     private var lastPromptScanError: String?
@@ -65,10 +66,21 @@ struct BridgeService: Sendable {
         let promptNotifications = try await forwardPasswordPrompts()
         var tree: AccessibilityNode
         do {
-            tree = try await snapshotProvider.snapshot()
+            tree = try await readSnapshot()
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
-            await logger.log(.error, "scan.snapshot_failed error=\(describe(error))")
+            let message = describe(error)
+            if message != lastSnapshotError {
+                await logger.log(.error, "scan.snapshot_failed error=\(message)")
+                lastSnapshotError = message
+            }
             throw error
+        }
+        if lastSnapshotError != nil {
+            lastSnapshotError = nil
+            lastScanSummary = nil
+            await logger.log(.info, "scan.snapshot_recovered")
         }
 
         await logger.storeSnapshot(tree)
@@ -95,7 +107,9 @@ struct BridgeService: Sendable {
                 try await Task.sleep(nanoseconds: timestampResolutionRetryDelayNanoseconds)
                 let retryTree: AccessibilityNode
                 do {
-                    retryTree = try await snapshotProvider.snapshot()
+                    retryTree = try await readSnapshot()
+                } catch is CancellationError {
+                    throw CancellationError()
                 } catch {
                     await logger.log(.warning, "scan.timestamp_retry_failed attempt=\(attempt) error=\(describe(error))")
                     break
@@ -200,6 +214,14 @@ struct BridgeService: Sendable {
         }
 
         return promptNotifications + delivered
+    }
+
+    private func readSnapshot() async throws -> AccessibilityNode {
+        let tree = try await snapshotProvider.snapshot()
+        guard tree.role != nil || !tree.children.isEmpty else {
+            throw BridgeError.notificationCenterSnapshotUnavailable
+        }
+        return tree
     }
 
     private mutating func forwardPasswordPrompts() async throws -> [ForwardedNotification] {

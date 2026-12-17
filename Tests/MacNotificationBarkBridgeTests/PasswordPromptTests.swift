@@ -16,7 +16,8 @@ import Testing
     #expect(!classifier.matches(appDialog))
     #expect(!classifier.matches(sheet))
     #expect(!classifier.matches(AccessibilityNode(role: "AXWindow", subrole: "AXDialog")))
-    #expect(classifier.matches(systemDialog))
+    #expect(!classifier.matches(systemDialog))
+    #expect(classifier.matches(systemDialog, isAuthorizationAgent: true))
     #expect(!classifier.matches(AccessibilityNode(role: "AXWindow"), isAuthorizationAgent: true))
     #expect(classifier.matches(ordinaryWindow, isAuthorizationAgent: true))
 

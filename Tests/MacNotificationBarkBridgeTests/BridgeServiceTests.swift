@@ -4,16 +4,50 @@ import Testing
 
 actor TestLogger: BridgeLogging {
     private(set) var entries: [String] = []
+    private(set) var storedSnapshots: [AccessibilityNode] = []
 
     func log(_ level: LogLevel, _ message: String) async {
         entries.append("[\(level.rawValue)] \(message)")
     }
 
-    func storeSnapshot(_ root: AccessibilityNode) async {}
+    func storeSnapshot(_ root: AccessibilityNode) async {
+        storedSnapshots.append(root)
+    }
 
     func messages() -> [String] {
         entries
     }
+}
+
+@Test func bridgeServiceReportsUnreadableSnapshotAndResumesWhenAXRecovers() async throws {
+    let readable = AccessibilityNode(role: "AXApplication")
+    let snapshots = SnapshotSequence([AccessibilityNode(), AccessibilityNode(), readable])
+    let configuration = try AppConfiguration.parse(
+        arguments: ["bridge", "--device-key", "test", "--dry-run"],
+        environment: [:]
+    )
+    let logger = TestLogger()
+    var service = BridgeService(
+        configuration: configuration,
+        snapshotProvider: SequencedSnapshotProvider(sequence: snapshots),
+        barkClient: BarkClient(baseURL: configuration.barkBaseURL, deviceKey: configuration.deviceKey),
+        logger: logger
+    )
+
+    for _ in 0..<2 {
+        await #expect(throws: BridgeError.self) { _ = try await service.runOnce() }
+    }
+    let failedSnapshots = await logger.storedSnapshots
+    #expect(failedSnapshots.isEmpty)
+    let failureLogs = await logger.messages()
+    #expect(failureLogs.filter { $0.contains("scan.snapshot_failed") }.count == 1)
+    #expect(!failureLogs.contains { $0.contains("scan.parsed") })
+
+    #expect(try await service.runOnce().isEmpty)
+    let recoveredSnapshots = await logger.storedSnapshots
+    #expect(recoveredSnapshots == [readable])
+    let recoveryLogs = await logger.messages()
+    #expect(recoveryLogs.contains { $0.contains("scan.snapshot_recovered") })
 }
 
 @Test func bridgeServiceDryRunProcessesFixtureWithoutNetwork() async throws {

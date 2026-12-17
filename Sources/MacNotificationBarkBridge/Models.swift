@@ -116,6 +116,7 @@ enum BridgeError: Error, CustomStringConvertible, Sendable {
     case missingBundledTemplate
     case accessibilityPermissionDenied
     case notificationCenterNotRunning
+    case notificationCenterSnapshotUnavailable
     case barkRejected(statusCode: Int, body: String)
 
     var description: String {
@@ -140,6 +141,8 @@ enum BridgeError: Error, CustomStringConvertible, Sendable {
             return "需要辅助功能权限。请在“系统设置 > 隐私与安全性 > 辅助功能”里启用日志中显示的 app 或可执行文件。"
         case .notificationCenterNotRunning:
             return "通知中心进程未运行。"
+        case .notificationCenterSnapshotUnavailable:
+            return "暂时无法读取通知中心。若持续出现，请退出并重新打开桥接器。"
         case .barkRejected(let statusCode, let body):
             return "Bark 请求失败，状态码 \(statusCode)：\(body)"
         }

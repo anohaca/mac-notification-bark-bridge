@@ -29,13 +29,11 @@ protocol PasswordPromptProviding: Sendable {
 
 struct PasswordPromptClassifier: Sendable {
     func matches(_ node: AccessibilityNode, isAuthorizationAgent: Bool = false) -> Bool {
-        if isAuthorizationAgent, node.role == "AXWindow", containsSecureField(node) {
+        guard isAuthorizationAgent else { return false }
+        if node.role == "AXWindow", containsSecureField(node) {
             return true
         }
-        if node.subrole == "AXSystemDialog" && containsSecureField(node) {
-            return true
-        }
-        return node.children.contains { matches($0) }
+        return node.children.contains { matches($0, isAuthorizationAgent: true) }
     }
 
     private func containsSecureField(_ node: AccessibilityNode) -> Bool {
@@ -72,7 +70,7 @@ struct AccessibilityPasswordPromptProvider: PasswordPromptProviding {
                 let executable = app.executableURL?.lastPathComponent ?? ""
                 let isAgent = app.bundleIdentifier?.hasPrefix("com.apple.") == true
                     && ["SecurityAgent", "SecurityUIAgent", "coreautha"].contains(executable)
-                guard app.activationPolicy != .prohibited || isAgent else { return nil }
+                guard isAgent else { return nil }
                 return PromptApplication(pid: app.processIdentifier, name: name, isAgent: isAgent)
             }
         }
